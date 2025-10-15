@@ -1,0 +1,149 @@
+﻿@page "/"
+
+<PageTitle>Home</PageTitle>
+
+
+<section class="hero bg-gradient">
+    <div class="container hero-inner">
+        <section class="container my-5">
+            <div class="row align-items-center g-4">
+                <!-- Left: efecto visual (reemplaza imagen) -->
+                <div class="col-md-5 text-center">
+                    <div class="celebration-card mx-auto" role="img" aria-label="Birthday celebration decorative graphic">
+                        <div class="balloons">
+                            <span class="balloon b1"></span>
+                            <span class="balloon b2"></span>
+                            <span class="balloon b3"></span>
+                        </div>
+                        <div class="ribbon">
+                            <div class="ribbon-text">🎉 Birthday App</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: texto de presentación -->
+                <div class="col-md-7">
+                    <h1 class="display-5">Hi — I'm Estiven</h1>
+                    <p class="lead">
+                        Welcome to the Birthday Manager — a simple app to register and track birthdays for friends and colleagues.
+                        Built with .NET and Blazor, focused on clean UI, usability and future integrations (API, notifications and more).
+                    </p>
+
+                    <p>
+                        This project is part of my personal brand: software engineering, QA & automation, and also a creative channel about languages and nature.
+                    </p>
+
+                    <a class="btn btn-primary me-2" href="/workShowcase">See my work</a>
+                    <a class="btn btn-outline-secondary" href="/birthdays">Open Calendar</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</section>
+
+<section class="container my-5">
+    <div class="row text-center text-md-start align-items-start g-4">
+        <section class="container my-5">
+            <div class="row text-center text-md-start align-items-start g-4">
+
+                <!-- Columna 1: Lista / Calendario -->
+                <div class="col-md-6">
+                    <div class="card shadow-sm border-0 h-100 p-4 text-center">
+                        <div class="mb-3">
+                            <i class="bi bi-calendar-check display-4 text-primary"></i>
+                        </div>
+                        <h2 class="card-title mb-3">Birthdays Calendar</h2>
+                        <p class="card-text text-muted mb-4">
+                            View upcoming birthdays in an interactive calendar.
+                            Stay organized and never miss a celebration!
+                        </p>
+                        <a class="btn btn-primary px-4" href="/birthdays">
+                            <i class="bi bi-calendar-event me-1"></i> Open Calendar
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Columna 2: Registro de cumpleaños -->
+                <div class="col-md-6">
+                    <div class="card shadow-sm border-0 h-100 p-4 text-center">
+                        <div class="mb-3">
+                            <i class="bi bi-gift display-4 text-success"></i>
+                        </div>
+                        <h2 class="card-title mb-3">Register a Birthday</h2>
+                        <p class="card-text text-muted mb-4">
+                            Add a new birthday with name, date, photo and personal notes.
+                            Keep track of every special day.
+                        </p>
+                        <a class="btn btn-success px-4" href="/birthdayForm">
+                            <i class="bi bi-person-plus me-1"></i> Add Birthday
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </div>
+</section>
+<!-- YouTube video column -->
+<div class="col-md-4">
+    <h2>Birthday Song</h2>
+    <div class="card p-3 shadow-sm border-0">
+        <div class="ratio ratio-16x9 mb-3">
+            <!-- iframe id used by YT API -->
+            <div id="player-container">
+                <div id="birthdayPlayer"></div>
+            </div>
+        </div>
+
+        <p class="text-muted mb-2">This song will start automatically (muted) when the page loads. Click "Unmute" to listen with sound.</p>
+
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-primary" @onclick="OpenOnYouTube">
+                Open on YouTube
+            </button>
+            <button id="btnUnmute" class="btn btn-primary" @onclick="UnmuteVideo">
+                Unmute
+            </button>
+        </div>
+    </div>
+</div>
+
+
+@inject IJSRuntime JS
+
+@code {
+    bool playerInitialized = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Inicializa el player en el elemento 'birthdayPlayer' con el videoId deseado
+            // Video ID extraído de la URL: https://www.youtube.com/watch?v=Zh6ofSFA06M
+            await JS.InvokeVoidAsync("birthdayVideoInterop.init", "birthdayPlayer", "Zh6ofSFA06M");
+            playerInitialized = true;
+        }
+    }
+
+    async Task UnmuteVideo()
+    {
+        // desencadena la función JS para desmutear y reproducir
+        await JS.InvokeVoidAsync("birthdayVideoInterop.unmuteAndPlay");
+    }
+
+    void OpenOnYouTube()
+    {
+        var url = "https://www.youtube.com/watch?v=Zh6ofSFA06M";
+        // abrir en nueva pestaña
+        JS.InvokeVoidAsync("open", url, "_blank");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // opcional: detener el video cuando el componente se desecha
+        await JS.InvokeVoidAsync("birthdayVideoInterop.stop");
+    }
+}
+
+
+

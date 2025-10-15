@@ -1,0 +1,277 @@
+﻿
+@page "/birthdays"
+@using System.Text.Json
+@using PersonalBrand.Pages
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<PageTitle>Birthday Calendar</PageTitle>
+
+<section class="container my-5">
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="mb-0">Birthday Calendar</h2>
+        <div>
+          <button class="btn btn-outline-secondary btn-sm me-2" @onclick="ReloadFromFile" title="Reload demo data">Reload</button>
+          <button class="btn btn-primary btn-sm" @onclick="()=>OpenAddModal(DateTime.Today)">Add birthday</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <Shared.BirthdayCalendar Events="eventsDto" AddRequested="OnAddRequested" EditRequested="OnEditRequested" CalendarElementId="fc-root-main" />
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="mb-0">Upcoming</h4>
+        <small class="text-muted">Next 10</small>
+      </div>
+
+      <div class="list-group mb-3 shadow-sm">
+        @if (upcoming == null)
+        {
+          <div class="list-group-item">Loading...</div>
+        }
+        else if (!upcoming.Any())
+        {
+          <div class="list-group-item">No birthdays found</div>
+        }
+        else
+        {
+          @foreach (var b in upcoming)
+          {
+            <div class="list-group-item d-flex align-items-center">
+              <img src="@b.Photo" alt="@($"Photo of {b.Name}")" class="rounded-circle me-3" style="width:56px;height:56px;object-fit:cover;">
+              <div class="flex-grow-1">
+                <div class="fw-bold">@b.Name</div>
+                <div class="small text-muted">@b.NextOccurrence.ToString("dd MMM yyyy") • Turning @b.AgeNext</div>
+              </div>
+              <div class="btn-group ms-2" role="group">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="(()=>EditBirthday(b))" title="Edit">Edit</button>
+                <button class="btn btn-sm btn-danger" @onclick="(()=>DeleteBirthday(b))" title="Delete">Delete</button>
+              </div>
+            </div>
+          }
+        }
+      </div>
+
+      <div class="card p-3 mb-3">
+        <h6>Quick filters</h6>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-outline-primary" @onclick="(()=>FilterByTag(null))">All</button>
+          <button class="btn btn-sm btn-outline-secondary" @onclick="(()=>FilterByUpcomingMonth())">This month</button>
+          <button class="btn btn-sm btn-outline-secondary" @onclick="(()=>FilterByNext30Days())">Next 30 days</button>
+        </div>
+      </div>
+
+      <div class="card p-3">
+        <h6>Notes</h6>
+        <p class="small text-muted mb-0">Data is stored client-side (demo). To persist: integrate an ASP.NET Core API with CRUD endpoints.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+@if (modalVisible)
+{
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-md modal-dialog-centered" role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">@modalTitle</h5>
+          <button type="button" class="btn-close" @onclick="CloseModal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <Shared.BirthdayForm Model="@editModel" OnSubmitCallback="@OnSubmitBirthday" OnCancelCallback="@CloseModal" SubmitLabel="@modalSubmitLabel" />
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+@code {
+  class Birthday {
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+    public string Name { get; set; } = "";
+    public string Date { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
+    public string Photo { get; set; } = "images/person-placeholder.jpg";
+    public string Note { get; set; } = "";
+    public DateTime NextOccurrence {
+      get {
+        var d = DateTime.Parse(Date);
+        var today = DateTime.Today;
+        var next = new DateTime(today.Year, d.Month, d.Day);
+        if (next < today) next = next.AddYears(1);
+        return next;
+      }
+    }
+    public int AgeNext {
+      get {
+        var d = DateTime.Parse(Date);
+        return NextOccurrence.Year - d.Year;
+      }
+    }
+  }
+
+  List<Birthday> birthdays = new();
+  List<Birthday>? upcoming;
+  bool modalVisible = false;
+  string modalTitle = "Add birthday";
+  string modalSubmitLabel = "Add";
+  Layout.BirthdayForm.BirthdayModel editModel = new();
+
+  DotNetObjectReference<BirthdayCalendar>? dotNetRef;
+
+  List<Pages.BirthdayCalendar.Birthday> eventsDto => birthdays.Select(b => new Pages.BirthdayCalendar.Birthday {
+    Id = b.Id, Name = b.Name, Date = b.Date, Photo = b.Photo, Note = b.Note
+  }).ToList();
+
+  protected override async Task OnInitializedAsync()
+  {
+    await LoadDemoData();
+    ComputeUpcoming();
+  }
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      dotNetRef = DotNetObjectReference.Create(this);
+      await InitCalendar(); // <-- InitCalendar will call CalendarInterop.init with element id
+    }
+  }
+
+  async Task LoadDemoData()
+  {
+    try {
+      var json = await Http.GetStringAsync("data/birthdays.json");
+      birthdays = JsonSerializer.Deserialize<List<Birthday>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+    } catch {
+      birthdays = new List<Birthday>();
+    }
+    ComputeUpcoming();
+  }
+
+  void ComputeUpcoming()
+  {
+    upcoming = birthdays.OrderBy(b => b.NextOccurrence).Take(10).ToList();
+  }
+
+  async Task InitCalendar()
+  {
+    var birthdaysForJs = birthdays.Select(b => new {
+      id = b.Id,
+      name = b.Name,
+      date = b.Date,
+      photo = b.Photo,
+      note = b.Note
+    }).ToArray();
+
+    // <-- IMPORTANT: pass element id "fc-root-main" (debe existir en el DOM, el componente usa ese id)
+    await JS.InvokeVoidAsync("CalendarInterop.init", dotNetRef, birthdaysForJs, "fc-root-main");
+  }
+
+  async Task UpdateCalendar()
+  {
+    var birthdaysForJs = birthdays.Select(b => new {
+      id = b.Id,
+      name = b.Name,
+      date = b.Date,
+      photo = b.Photo,
+      note = b.Note
+    }).ToArray();
+
+    await JS.InvokeVoidAsync("CalendarInterop.update", birthdaysForJs);
+  }
+
+  void OpenAddModal(DateTime date)
+  {
+    modalVisible = true;
+    modalTitle = $"Add birthday for {date:yyyy-MM-dd}";
+    modalSubmitLabel = "Add";
+    editModel = new Layout.BirthdayForm.BirthdayModel { Date = date };
+  }
+
+  async Task OnSubmitBirthday(Layout.BirthdayForm.BirthdayModel model)
+  {
+    var existing = birthdays.FirstOrDefault(x => x.Id == model.Id);
+    if (existing != null)
+    {
+      existing.Name = model.Name;
+      existing.Date = model.Date.ToString("yyyy-MM-dd");
+      existing.Photo = model.Photo;
+      existing.Note = model.Note;
+    }
+    else
+    {
+      birthdays.Add(new Birthday { Id = model.Id, Name = model.Name, Date = model.Date.ToString("yyyy-MM-dd"), Photo = model.Photo, Note = model.Note });
+    }
+    ComputeUpcoming();
+    await UpdateCalendar();
+    modalVisible = false;
+    StateHasChanged();
+  }
+
+  void EditBirthday(Birthday b)
+  {
+    modalVisible = true;
+    modalTitle = "Edit birthday";
+    modalSubmitLabel = "Save";
+    editModel = new Layout.BirthdayForm.BirthdayModel { Id = b.Id, Name = b.Name, Date = DateTime.Parse(b.Date), Photo = b.Photo, Note = b.Note };
+  }
+
+  async Task DeleteBirthday(Birthday b)
+  {
+    if (birthdays.Remove(b))
+    {
+      ComputeUpcoming();
+      await UpdateCalendar();
+    }
+  }
+
+  void CloseModal()
+  {
+    modalVisible = false;
+  }
+
+  async Task ReloadFromFile()
+  {
+    await LoadDemoData();
+    await UpdateCalendar();
+  }
+
+  Task OnAddRequested(DateTime date)
+  {
+    OpenAddModal(date);
+    return Task.CompletedTask;
+  }
+
+  Task OnEditRequested(Pages.BirthdayCalendar.Birthday dto)
+  {
+    var b = birthdays.FirstOrDefault(x => x.Id == dto.Id);
+    if (b != null)
+    {
+      modalVisible = true;
+      modalTitle = "Edit birthday";
+      modalSubmitLabel = "Save";
+      editModel = new Layout.BirthdayForm.BirthdayModel { Id = b.Id, Name = b.Name, Date = DateTime.Parse(b.Date), Photo = b.Photo, Note = b.Note };
+      StateHasChanged();
+    }
+    return Task.CompletedTask;
+  }
+
+  void FilterByTag(string? tag) { /* placeholder */ }
+  void FilterByUpcomingMonth() { /* placeholder */ }
+  void FilterByNext30Days() { /* placeholder */ }
+
+  public void Dispose()
+  {
+    dotNetRef?.Dispose();
+  }
+}
+

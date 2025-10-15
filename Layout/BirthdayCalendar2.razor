@@ -1,0 +1,117 @@
+﻿@* @page "/birthdayCalendar"
+@using System.Linq
+<PageTitle>Birthday Calendar</PageTitle>
+
+<h2 class="mb-3">Birthday Calendar</h2>
+<h3>BirthdayForm</h3>
+<h3>BirthdayCalendar</h3>
+
+@code {
+
+}
+@using System.Text.Json
+@implements IDisposable
+@inject IJSRuntime JS
+
+<div class="calendar-wrapper">
+    <div class="d-flex justify-content-between align-items-center calendar-toolbar mb-2">
+        <div>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="Refresh">Refresh</button>
+            <button class="btn btn-sm btn-primary ms-2" @onclick="() => RequestAdd(DateTime.Today)">Add today</button>
+        </div>
+        <div class="text-muted small">View: @currentView</div>
+    </div>
+
+    <div id="@CalendarElementId"></div>
+</div>
+
+@code {
+    // ----- Public API -----
+    [Parameter] public List<BirthdayDto> Events { get; set; } = new();
+    [Parameter] public EventCallback<DateTime> AddRequested { get; set; }
+    [Parameter] public EventCallback<BirthdayDto> EditRequested { get; set; }
+    [Parameter] public string CalendarElementId { get; set; } = "fc-root";
+
+    // ----- internals -----
+    DotNetObjectReference<BirthdayCalendar>? dotNetRef;
+    bool initialized = false;
+    string currentView = "month";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            dotNetRef = DotNetObjectReference.Create(this);
+            await InitCalendar();
+            initialized = true;
+        }
+        else if (initialized)
+        {
+            await UpdateCalendar();
+        }
+    }
+
+    // Invoca el init JS, pasa dotNetRef y los eventos
+    async Task InitCalendar()
+    {
+        await JS.InvokeVoidAsync("CalendarInterop.init", dotNetRef, Events);
+    }
+
+    async Task UpdateCalendar()
+    {
+        await JS.InvokeVoidAsync("CalendarInterop.update", Events);
+    }
+
+    public async Task Refresh()
+    {
+        await UpdateCalendar();
+    }
+
+    // Llama al callback AddRequested con DateTime
+    void RequestAdd(DateTime date)
+    {
+        AddRequested.InvokeAsync(date);
+    }
+
+    // ----- Metodos invocados desde JS (FullCalendar) -----
+    [JSInvokable("OpenAddModal")]
+    public Task OpenAddModal(string dateStr)
+    {
+        if (DateTime.TryParse(dateStr, out var d))
+        {
+            return AddRequested.InvokeAsync(d);
+        }
+        return Task.CompletedTask;
+    }
+
+    [JSInvokable("OpenEditModal")]
+    public Task OpenEditModal(string eventJson)
+    {
+        try
+        {
+            var dto = JsonSerializer.Deserialize<BirthdayDto>(eventJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (dto != null)
+                return EditRequested.InvokeAsync(dto);
+        }
+        catch { /* ignore */ }
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        dotNetRef?.Dispose();
+    }
+
+    // ----- DTO -----
+    public class BirthdayDto
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString();
+        public string Name { get; set; } = "";
+        public string Date { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
+        public string Photo { get; set; } = "";
+        public string Note { get; set; } = "";
+    }
+}
+ *@
+
+

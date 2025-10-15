@@ -1,0 +1,72 @@
+﻿@page "/birthdayForm"
+@using System.Linq
+<PageTitle>Birthday Form</PageTitle>
+
+<h2 class="mb-3">Birthday Form</h2>
+<h3>BirthdayForm</h3>
+
+@code {
+
+}
+
+@using System.ComponentModel.DataAnnotations
+<div class="card p-3">
+    <EditForm Model="Model" OnValidSubmit="HandleValid">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-2">
+            <label class="form-label">Name</label>
+            <InputText class="form-control" @bind-Value="Model.Name" />
+            <ValidationMessage For="@(() => Model.Name)" />
+        </div>
+
+        <div class="mb-2">
+            <label class="form-label">Birth date</label>
+            <InputDate class="form-control" @bind-Value="Model.Date" />
+            <ValidationMessage For="@(() => Model.Date)" />
+        </div>
+
+        <div class="mb-2">
+            <label class="form-label">Photo URL (optional)</label>
+            <InputText class="form-control" @bind-Value="Model.Photo" />
+        </div>
+
+        <div class="mb-2">
+            <label class="form-label">Note (optional)</label>
+            <InputTextArea class="form-control" rows="3" @bind-Value="Model.Note" />
+        </div>
+
+        <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit">@SubmitLabel</button>
+            <button type="button" class="btn btn-secondary" @onclick="OnCancel">Cancel</button>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    [Parameter] public EventCallback<BirthdayModel> OnSubmitCallback { get; set; }
+    [Parameter] public EventCallback OnCancelCallback { get; set; }
+    [Parameter] public string SubmitLabel { get; set; } = "Save";
+    [Parameter] public BirthdayModel Model { get; set; } = new();
+
+    async Task HandleValid()
+    {
+        if (OnSubmitCallback.HasDelegate) await OnSubmitCallback.InvokeAsync(Model);
+    }
+
+    async Task OnCancel()
+    {
+        if (OnCancelCallback.HasDelegate) await OnCancelCallback.InvokeAsync();
+    }
+
+    public class BirthdayModel
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString();
+        [Required] public string Name { get; set; } = "";
+        [Required] public DateTime Date { get; set; } = DateTime.Today;
+        public string Photo { get; set; } = "";
+        public string Note { get; set; } = "";
+    }
+}
+
